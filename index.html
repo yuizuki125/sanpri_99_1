@@ -1,0 +1,277 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>無限九九 - かけざんプリント</title>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Shippori+Mincho:wght@700&display=swap');
+
+        body { font-family: "Helvetica Neue", Arial, sans-serif; text-align: center; background: #f4f7f6; margin: 0; padding: 10px; }
+        .container { background: white; width: 100%; max-width: 210mm; margin: 0 auto; padding: 25px; box-sizing: border-box; }
+        
+        .controls { margin-bottom: 20px; padding: 15px; background: #ffffff; border-radius: 8px; display: inline-block; width: 95%; }
+        button { font-size: 16px; padding: 10px 18px; cursor: pointer; margin: 5px; border-radius: 8px; border: none; font-weight: bold; }
+        .btn-start { background-color: #4caf50; color: white; }
+        .btn-change { background-color: #2196f3; color: white; }
+        .btn-check { background-color: #ff9800; color: white; }
+        .btn-print { background-color: #455a64; color: white; }
+
+        .header-area { display: flex; flex-direction: column; margin-bottom: 30px; border-bottom: 4px double #333; padding-bottom: 15px; }
+        .title-row { text-align: left; }
+        .title-row h1 { margin: 0; font-size: 36px; font-family: 'Shippori Mincho', serif; letter-spacing: 0.1em; color: #1a1a1a; }
+        .name-area { display: flex; justify-content: flex-end; font-size: 18px; margin-top: 15px; gap: 30px; align-items: flex-end; }
+        .name-field { border-bottom: 2px solid #333; min-width: 350px; text-align: left; padding-left: 10px; font-size: 22px; height: 35px; }
+
+        .problem-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px 40px; text-align: left; }
+        .problem-item { font-size: 28px; padding: 12px 5px; border-bottom: 1px dashed #ccc; display: flex; align-items: center; }
+        .problem-num { font-size: 14px; color: #888; width: 30px; }
+        .answer-input { width: 80px; font-size: 26px; text-align: center; border: 2px solid #ddd; border-radius: 6px; padding: 5px; background: #fff; transition: background 0.2s, border 0.2s; }
+        .answer-input:focus { border-color: #2196f3; background: #e3f2fd; outline: none; }
+        
+        .empty-alert { border: 2.5px solid #f44336 !important; background: #ffebee !important; }
+
+        .result-mark { margin-left: 15px; font-weight: bold; min-width: 60px; }
+        .correct { color: #f44336; font-size: 32px; }
+        .incorrect { color: #2196f3; font-size: 20px; }
+        .correct-hint { color: #f44336; margin-left: 8px; font-weight: bold; }
+
+        #keypad {
+            display: none; position: fixed; bottom: 0; left: 50%; transform: translateX(-50%);
+            background: #37474f; padding: 12px; grid-template-columns: repeat(3, 1fr); gap: 10px;
+            box-shadow: 0 -5px 20px rgba(0,0,0,0.3); z-index: 1000; width: 100%; max-width: 450px; border-radius: 20px 20px 0 0;
+        }
+        @media (max-width: 799px) { 
+            #keypad.active { display: grid; } 
+            body.playing { padding-bottom: 300px; } 
+        }
+
+        .key { background: #fafafa; border-radius: 12px; padding: 18px; font-size: 24px; font-weight: bold; box-shadow: 0 4px 0 #102027; cursor: pointer; text-align: center; -webkit-tap-highlight-color: transparent; }
+        .key:active { background: #cfd8dc; transform: translateY(2px); box-shadow: 0 2px 0 #102027; }
+
+        #answerSheet { display: none; margin-top: 50px; border-top: 3px double #333; padding-top: 20px; }
+
+        @media print {
+            .controls, #keypad { display: none !important; }
+            body { background: white !important; padding: 0 !important; }
+            .container { box-shadow: none !important; border: none !important; width: 100% !important; max-width: none !important; }
+            .answer-input { border: none !important; border-bottom: 1px solid #000 !important; color: transparent !important; }
+            .result-mark { display: none !important; }
+            #answerSheet { display: block !important; page-break-before: always; }
+        }
+    </style>
+</head>
+<body>
+
+<div class="controls">
+    <button class="btn-change" onclick="resetAndNewProblems()">問題変更</button>
+    <button id="startBtn" class="btn-start" onclick="startTimer()">スタート！</button>
+    <button id="checkBtn" class="btn-check" onclick="checkAnswers()" disabled>採点する</button>
+    <button class="btn-print" onclick="window.print()">印刷</button>
+    <div id="timerDisplay" style="font-size:18px; font-weight:bold; margin-top:10px;">タイム: 0秒</div>
+    <div id="scoreDisplay" style="font-size:20px; color:#d32f2f; font-weight:bold;"></div>
+</div>
+
+<div class="container">
+    <div class="header-area">
+        <div class="title-row"><h1>無限九九</h1></div>
+        <div class="name-area">
+            <span>____ 月 ____ 日</span>
+            <span class="name-field">なまえ：</span>
+        </div>
+    </div>
+    <div id="problemList" class="problem-grid"></div>
+
+    <div id="answerSheet">
+        <h2 style="font-size: 24px; font-family: 'Shippori Mincho', serif;">【無限九九 - 正答用紙】</h2>
+        <div id="answerGrid" style="display: grid; grid-template-columns: repeat(4, 1fr); gap: 15px;"></div>
+    </div>
+</div>
+
+<div id="keypad">
+    <div class="key" onclick="inputNum(1)">1</div><div class="key" onclick="inputNum(2)">2</div><div class="key" onclick="inputNum(3)">3</div>
+    <div class="key" onclick="inputNum(4)">4</div><div class="key" onclick="inputNum(5)">5</div><div class="key" onclick="inputNum(6)">6</div>
+    <div class="key" onclick="inputNum(7)">7</div><div class="key" onclick="inputNum(8)">8</div><div class="key" onclick="inputNum(9)">9</div>
+    <div class="key key-del" onclick="inputDel()" style="background:#ff8a80; color:white;">消</div><div class="key" onclick="inputNum(0)">0</div>
+    <div class="key key-next" onclick="moveNextField()" style="background:#81c784; color:white;">次へ</div>
+</div>
+
+<script>
+    let currentProblems = [];
+    let startTime, timerInterval, currentFocusId = null;
+    const isMobile = () => window.innerWidth < 800;
+
+    function renderProblems() {
+        const list = document.getElementById('problemList');
+        const answerGrid = document.getElementById('answerGrid');
+        list.innerHTML = ''; answerGrid.innerHTML = '';
+        currentProblems.forEach((p, index) => {
+            const num = index + 1;
+            const div = document.createElement('div');
+            div.className = 'problem-item';
+            const inputModeAttr = isMobile() ? 'inputmode="none"' : 'inputmode="numeric"';
+            div.innerHTML = `
+                <span class="problem-num">(${num})</span>
+                <span>${p.a}×${p.b}=</span>
+                <input type="text" class="answer-input" id="input-${num}" 
+                       onfocus="setFocus(${num})" 
+                       onkeydown="handleKey(event, ${num})"
+                       oninput="cleanInput(this)" 
+                       ${inputModeAttr} autocomplete="off" disabled>
+                <div id="mark-${num}" class="result-mark"></div>
+            `;
+            list.appendChild(div);
+            const ansDiv = document.createElement('div');
+            ansDiv.innerHTML = `(${num}) <strong>${p.ans}</strong>`;
+            answerGrid.appendChild(ansDiv);
+        });
+    }
+
+    function cleanInput(el) {
+        el.value = el.value.replace(/[^0-9]/g, '');
+        if (el.value.trim() !== "") {
+            el.classList.remove('empty-alert');
+        }
+    }
+
+    function resetAndNewProblems() {
+        if (timerInterval) clearInterval(timerInterval);
+        timerInterval = null;
+        let all = [];
+        for (let i = 1; i <= 9; i++) for (let j = 1; j <= 9; j++) all.push({ a: i, b: j, ans: i * j });
+        for (let i = all.length - 1; i > 0; i--) { const r = Math.floor(Math.random() * (i + 1)); [all[i], all[r]] = [all[r], all[i]]; }
+        currentProblems = all.slice(0, 20);
+        document.getElementById('timerDisplay').innerText = "タイム: 0秒";
+        document.getElementById('scoreDisplay').innerText = "";
+        document.getElementById('startBtn').disabled = false;
+        document.getElementById('startBtn').innerText = "スタート！";
+        document.getElementById('checkBtn').disabled = true;
+        document.getElementById('keypad').classList.remove('active');
+        document.body.classList.remove('playing');
+        renderProblems();
+    }
+
+    function setFocus(id) { 
+        currentFocusId = id; 
+        if (isMobile()) {
+            setTimeout(() => {
+                const el = document.getElementById(`input-${id}`);
+                if (el) el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+            }, 100);
+        }
+    }
+
+    function handleKey(e, id) {
+        if (e.key === 'Enter') {
+            e.preventDefault();
+            setTimeout(() => { moveNextField(); }, 10);
+            return false;
+        }
+        let nextId = id;
+        if (e.key === 'ArrowDown') { e.preventDefault(); nextId = (id + 2 <= 20) ? id + 2 : id; }
+        else if (e.key === 'ArrowUp') { e.preventDefault(); nextId = (id - 2 >= 1) ? id - 2 : id; }
+        else if (e.key === 'ArrowRight') { e.preventDefault(); nextId = (id + 1 <= 20) ? id + 1 : id; }
+        else if (e.key === 'ArrowLeft') { e.preventDefault(); nextId = (id - 1 >= 1) ? id - 1 : id; }
+        else { return; }
+        document.getElementById(`input-${nextId}`).focus();
+    }
+
+    function inputNum(n) {
+        if (!currentFocusId) return;
+        const input = document.getElementById(`input-${currentFocusId}`);
+        if (input.disabled) return;
+        input.value += n;
+        input.classList.remove('empty-alert');
+    }
+
+    function moveNextField() {
+        if (!currentFocusId) return;
+
+        // 1. まず現在の位置より「後ろ」に空欄があるか探す（まだ赤くしない）
+        for (let i = currentFocusId + 1; i <= 20; i++) {
+            const target = document.getElementById(`input-${i}`);
+            if (target.value.trim() === "") {
+                target.focus();
+                return;
+            }
+        }
+
+        // 2. 20番目まで到達してEnterを押した場合：
+        // 全体の空欄をチェックして赤くし、最初の空欄へジャンプする
+        let firstEmpty = null;
+        let anyEmpty = false;
+        for (let i = 1; i <= 20; i++) {
+            const input = document.getElementById(`input-${i}`);
+            if (input.value.trim() === "") {
+                input.classList.add('empty-alert'); // ここで赤枠を付与
+                if (firstEmpty === null) firstEmpty = i;
+                anyEmpty = true;
+            }
+        }
+
+        if (anyEmpty) {
+            document.getElementById(`input-${firstEmpty}`).focus();
+        } else {
+            // 全て埋まっていれば採点へ
+            checkAnswers();
+        }
+    }
+
+    function inputDel() {
+        if (!currentFocusId) return;
+        document.getElementById(`input-${currentFocusId}`).value = "";
+    }
+
+    function startTimer() {
+        document.getElementById('scoreDisplay').innerText = "";
+        startTime = new Date();
+        if (timerInterval) clearInterval(timerInterval);
+        timerInterval = setInterval(() => {
+            document.getElementById('timerDisplay').innerText = `タイム: ${Math.floor((new Date() - startTime) / 1000)}秒`;
+        }, 1000);
+        document.querySelectorAll('.answer-input').forEach(input => {
+            input.disabled = false;
+            input.classList.remove('empty-alert');
+            input.value = "";
+        });
+        document.querySelectorAll('.result-mark').forEach(m => m.innerHTML = "");
+        if (isMobile()) {
+            document.getElementById('keypad').classList.add('active');
+            document.body.classList.add('playing');
+        }
+        document.getElementById('startBtn').disabled = true;
+        document.getElementById('checkBtn').disabled = false;
+        document.getElementById('input-1').focus();
+    }
+
+    function checkAnswers() {
+        if (timerInterval === null) return;
+        clearInterval(timerInterval);
+        timerInterval = null;
+        document.getElementById('keypad').classList.remove('active');
+        document.body.classList.remove('playing');
+        let correctCount = 0;
+        currentProblems.forEach((p, index) => {
+            const i = index + 1;
+            const input = document.getElementById(`input-${i}`);
+            const mark = document.getElementById(`mark-${i}`);
+            if (input.value.trim() !== "" && parseInt(input.value) === p.ans) {
+                mark.innerHTML = '<span class="correct">〇</span>';
+                correctCount++;
+            } else {
+                mark.innerHTML = `<span class="incorrect">×</span><span class="correct-hint">${p.ans}</span>`;
+            }
+            input.disabled = true;
+            input.classList.remove('empty-alert');
+        });
+        document.getElementById('scoreDisplay').innerText = `結果: 20問中 ${correctCount}問せいかい！`;
+        document.getElementById('checkBtn').disabled = true;
+        document.getElementById('startBtn').disabled = false;
+        document.getElementById('startBtn').innerText = "同じ問題で再挑戦";
+    }
+
+    resetAndNewProblems();
+</script>
+
+</body>
+</html>
